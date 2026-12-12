@@ -5,7 +5,10 @@ services:
     environment:
       TZ: America/Fortaleza
       COMMIT_HOUR: '19'
-      PUSH: '0'
+      PUSH: '1'
+      MAINTENANCE_ENABLED: '0'
+      MAINTENANCE_HOUR: '12'
+      GITHUB_REPOSITORY: ${GITHUB_REPOSITORY:-owner/Graph-Beauty}
       GIT_AUTHOR_NAME: Unknown-Degenerate
       GIT_AUTHOR_EMAIL: joao-magalhaes@tutanota.com
     volumes:

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import time
+from github_activity import tick
 
 PATTERN = (1,2,1,0,0,1,4,3,0,0,5,1,2,4,0,3,1,2,5,0,2)
 STATE = Path('/state/schedule.json')
@@ -48,8 +49,13 @@ def main():
                 state = {'index': (i+1)%len(PATTERN), 'next': (now.date()+dt.timedelta(days=PATTERN[i]+1)).isoformat(), 'pending_push': os.getenv('PUSH') == '1'}
                 save(state)
                 print('Next execution:', state['next'], flush=True)
+                tick(commit=True)
         except Exception as exc:
             print('Error:', exc, flush=True)
+        try:
+            tick()
+        except Exception as exc:
+            print('Maintenance error:', exc, flush=True)
         time.sleep(60)
 
 if __name__ == '__main__':
