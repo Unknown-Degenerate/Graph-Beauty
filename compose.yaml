@@ -1,0 +1,15 @@
+services:
+  commit-bot:
+    build: .
+    restart: unless-stopped
+    environment:
+      TZ: America/Fortaleza
+      COMMIT_HOUR: '19'
+      PUSH: '0'
+      GIT_AUTHOR_NAME: Unknown-Degenerate
+      GIT_AUTHOR_EMAIL: joao-magalhaes@tutanota.com
+    volumes:
+      - .:/repo
+      - state:/state
+volumes:
+  state:
