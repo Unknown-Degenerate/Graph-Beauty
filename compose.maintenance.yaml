@@ -1,0 +1,9 @@
+services:
+  commit-bot:
+    environment:
+      MAINTENANCE_ENABLED: '1'
+    secrets:
+      - github_token
+secrets:
+  github_token:
+    file: ${HOME}/.config/graph-beauty/github-token
