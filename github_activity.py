@@ -4,6 +4,8 @@ import json
 import os
 import re
 import subprocess
+import time
+from urllib.parse import urlencode
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -25,14 +27,55 @@ def save(s):
     tmp.write_text(json.dumps(s))
     tmp.replace(STATE)
 
+# The source is the default branch, so the destination must be explicit.
+_next_pr_check = 0.0
+
+def sync_pull_request(state):
+    global _next_pr_check
+    now = time.monotonic()
+    if now < _next_pr_check:
+        return
+    _next_pr_check = now + 900
+    owner = os.environ['GITHUB_REPOSITORY'].split('/')[0]
+    query = urlencode({'head': owner + ':bot-automation', 'base': 'main',
+                       'state': 'all', 'sort': 'created', 'direction': 'desc',
+                       'per_page': 1})
+    latest = api('/pulls?' + query)
+    if latest and latest[0]['state'] == 'open':
+        print('Auto PR: already open', latest[0]['html_url'], flush=True)
+        return
+    head = api('/commits/bot-automation')['sha']
+    if state.get('pr_head') == head or (latest and latest[0]['head']['sha'] == head):
+        return
+    diff = api('/compare/main...' + head)
+    if not diff['ahead_by'] or not diff.get('files'):
+        print('Auto PR: no changes for main', flush=True)
+        return
+    pr = api('/pulls', {
+        'head': 'bot-automation', 'base': 'main',
+        'title': 'Sync bot-automation into main',
+        'body': 'Opened automatically by Graph-Beauty. Review all changes from '
+                'bot-automation before merging. Further pushes update this PR.',
+    })
+    state['pr_head'] = pr['head']['sha']
+    save(state)
+    print('Auto PR: created', pr['html_url'], flush=True)
+
 def tick(commit=False):
+    global _next_pr_check
     if os.getenv('MAINTENANCE_ENABLED') != '1':
         return
     s = json.loads(STATE.read_text()) if STATE.exists() else {'commits':0,'issues':0,'reviews':0,'seen':[]}
     if commit:
+        _next_pr_check = 0.0
         s['commits'] += 1
         save(s)
         return
+    if os.getenv('AUTO_PR_ENABLED', '1') == '1' and os.getenv('PUSH') == '1':
+        try:
+            sync_pull_request(s)
+        except Exception as exc:
+            print('Auto PR error:', exc, flush=True)
     now = dt.datetime.now().astimezone()
     day = now.date().isoformat()
     if now.hour < int(os.getenv('MAINTENANCE_HOUR','12')) or s.get('last_day') == day:
