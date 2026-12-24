@@ -24,6 +24,9 @@ def main():
     lock = open('/state/lock', 'w')
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     git('rev-parse', '--is-inside-work-tree')
+    if git('branch', '--show-current') != 'bot-automation':
+        raise RuntimeError('Refusing to run outside bot-automation')
+
     os.environ['GIT_COMMITTER_NAME'] = os.environ['GIT_AUTHOR_NAME']
     os.environ['GIT_COMMITTER_EMAIL'] = os.environ['GIT_AUTHOR_EMAIL']
     state = json.loads(STATE.read_text()) if STATE.exists() else {'index': 0, 'next': dt.date.today().isoformat()}
@@ -32,7 +35,7 @@ def main():
         try:
             now = dt.datetime.now().astimezone()
             if state.get('pending_push'):
-                git('push')
+                git('push', 'origin', 'HEAD:refs/heads/bot-automation')
                 state.pop('pending_push')
                 save(state)
             if now.date() >= dt.date.fromisoformat(state['next']) and now.hour >= HOUR:
@@ -40,10 +43,10 @@ def main():
                 marker = f'Automated heartbeat: {day}'
                 # Recover a commit completed before state was saved.
                 if marker not in git('log', '-1', '--format=%s'):
-                    if git('status', '--porcelain'):
+                    if git('status', '--porcelain', '--', 'output.txt'):
                         raise RuntimeError('Repository is dirty; commit or stash changes first')
                     with open('/repo/output.txt', 'a') as f:
-                        f.write(f'Commit: {now.isoformat()} (automated heartbeat)\n')
+                        f.write(f'Commit: {now.isoformat().replace("T", " T ", 1)}\n')
                     git('commit', '--only', '-m', marker, '--', 'output.txt')
                 i = state['index']
                 state = {'index': (i+1)%len(PATTERN), 'next': (now.date()+dt.timedelta(days=PATTERN[i]+1)).isoformat(), 'pending_push': os.getenv('PUSH') == '1'}
